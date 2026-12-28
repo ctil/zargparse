@@ -172,12 +172,12 @@ def fake_parse_args(parser: argparse.ArgumentParser, _args=None,
                     _namespace=None) -> None:
     """Used to monkey patch ArgumentParser.parse_args."""
     analyzer = ParserAnalyzer(parser)
-    with open(TEMPLATE_FILE) as f:
+    with open(TEMPLATE_FILE, encoding='utf-8') as f:
         template = jinja2.Template(f.read(), trim_blocks=True)
 
     output_file = '_{}'.format(analyzer.tool.name)
     print('Writing completion file to {}'.format(output_file))
-    with open(output_file, 'w') as f:
+    with open(output_file, 'w', encoding='utf-8') as f:
         f.write(template.render(tool=analyzer.tool))
     sys.exit(0)
 
