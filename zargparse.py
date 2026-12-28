@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import re
 import runpy
 import sys
 from typing import Optional
@@ -11,6 +12,9 @@ import jinja2
 
 TEMPLATE_FILE = os.path.join(os.path.dirname(os.path.realpath(__file__)),
                              'completion.jinja')
+
+# When True, help text is cut off at the end of its first sentence.
+SHORT_HELP = False
 
 
 class Argument:
@@ -21,9 +25,23 @@ class Argument:
 
 
 def format_help_text(help_text: Optional[str]) -> Optional[str]:
-    """Strip leading/trailing whitespace and replace single with double quotes."""
-    if help_text is not None:
-        help_text = help_text.strip().replace("'",'"').replace("[",r"\[").replace("]",r"\]")
+    """Make help text safe to embed in a single-quoted Zsh string.
+
+    Collapses all whitespace (including newlines) into single spaces,
+    optionally truncates at the first sentence, escapes brackets and escapes
+    single quotes.
+    """
+    if help_text is None:
+        return None
+    help_text = ' '.join(help_text.split())
+    if SHORT_HELP:
+        # A period followed by whitespace or the end of the string ends the
+        # first sentence. This leaves things like "e.g." or "v1.2" mid-text
+        # alone when they aren't followed by a space.
+        help_text = re.split(r'\.(?:\s|$)', help_text, maxsplit=1)[0]
+    help_text = help_text.replace("[", r"\[").replace("]", r"\]")
+    # Close the quote, add an escaped quote, then reopen it.
+    help_text = help_text.replace("'", "'\\''")
     return help_text
 
 
@@ -182,18 +200,33 @@ def fake_parse_args(parser: argparse.ArgumentParser, _args=None,
     sys.exit(0)
 
 
-def main(file_path: str):
+def main(file_path: Optional[str] = None, module: Optional[str] = None,
+         short_help: bool = False):
+    global SHORT_HELP  # pylint: disable=global-statement
+    SHORT_HELP = short_help
+
     # Monkey patch parse_args in order to inspect the ArgumentParser object
     argparse.ArgumentParser.parse_args = fake_parse_args
 
-    # Run the file as __main__ to emulate usage via the command line
-    runpy.run_path(file_path, run_name='__main__')
+    # Run the file or module as __main__ to emulate usage via the command line
+    if module is not None:
+        runpy.run_module(module, run_name='__main__', alter_sys=True)
+    else:
+        runpy.run_path(file_path, run_name='__main__')
 
 
 if __name__ == '__main__':
     _parser = argparse.ArgumentParser(
         description='Zargparse - A Zsh completion file generator')
-    _parser.add_argument('file_path', help='File to generate completion for')
+    _source = _parser.add_mutually_exclusive_group(required=True)
+    _source.add_argument('file_path', nargs='?',
+                         help='File to generate completion for')
+    _source.add_argument('-m', '--module', dest='module',
+                         help='Installed module to generate completion for, '
+                              'e.g. pwnlib.commandline.main')
+    _parser.add_argument('--short-help', action='store_true',
+                         help='Truncate help text at the end of its first '
+                              'sentence')
     arguments = _parser.parse_args()
 
-    main(arguments.file_path)
+    main(arguments.file_path, arguments.module, arguments.short_help)
