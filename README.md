@@ -11,6 +11,19 @@ script.
 ./zargparse.py examples/future
 ```
 
+To generate completion for an installed module instead of a file, use `-m`:
+
+```commandline
+./zargparse.py -m pwnlib.commandline.main
+```
+
+Long help text can be cut off at the end of its first sentence with
+`--short-help`:
+
+```commandline
+./zargparse.py --short-help examples/future
+```
+
 It is recommended to use [Pipenv](https://docs.pipenv.org) to build a virtual environment.
 
 ```commandline
