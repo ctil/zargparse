@@ -19,7 +19,11 @@ _{{ tool.name }}() {
   local -a commands
   commands=(
 {% for cmd in tool.subcommands %}
+{% if cmd.help_text %}
     '{{ cmd.name }}:{{ cmd.help_text }}'
+{% else %}
+    '{{ cmd.name }}'
+{% endif %}
 {% endfor %}
   )
 {% endif %}

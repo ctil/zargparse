@@ -19,20 +19,20 @@ SHORT_HELP = False
 
 class Argument:
     """A positional argument."""
-    def __init__(self, name: str, help_text: str) -> None:
+    def __init__(self, name: str, help_text: Optional[str]) -> None:
         self.name = name
         self.help_text = format_help_text(help_text)
 
 
-def format_help_text(help_text: Optional[str]) -> Optional[str]:
+def format_help_text(help_text: Optional[str]) -> str:
     """Make help text safe to embed in a single-quoted Zsh string.
 
     Collapses all whitespace (including newlines) into single spaces,
     optionally truncates at the first sentence, escapes brackets and escapes
-    single quotes.
+    single quotes. Returns an empty string for None.
     """
     if help_text is None:
-        return None
+        return ''
     help_text = ' '.join(help_text.split())
     if SHORT_HELP:
         # A period followed by whitespace or the end of the string ends the
@@ -47,7 +47,7 @@ def format_help_text(help_text: Optional[str]) -> Optional[str]:
 
 class Flag:
     """A command line flag."""
-    def __init__(self, options, help_text: str, has_argument: bool, choices:list ) -> None:
+    def __init__(self, options, help_text: Optional[str], has_argument: bool, choices: list) -> None:
         self.options = options
         self.help_text = format_help_text(help_text)
         self.has_argument = has_argument
@@ -66,28 +66,29 @@ class Flag:
         A flag with multiple options that takes an argument:
             '(--flag -f)'{--flag,-f}'=[Description of flag.]:'
         """
-        result = "'"
-        if len(self.options) == 1:
-            result += self.options[0]
-        else:
-            result += "(" + ' '.join(self.options) + ")'"
-            result += "{" + ','.join(self.options) + "}'"
+        suffix = ''
         if self.has_argument:
-            result += '='
-        result += "[{}]".format(self.help_text)
+            suffix += '='
+        if self.help_text:
+            suffix += '[{}]'.format(self.help_text)
         if self.has_argument:
             # This is needed so that completion works for subcommands when a
             # global flag is used.
-            result += ':'
+            suffix += ':'
         if self.choices:
-            result += "{} :({})".format(self.options[0], ' '.join([str(c) for c in self.choices]))
-        result += "'"
+            suffix += '{} :({})'.format(self.options[0], ' '.join([str(c) for c in self.choices]))
+
+        if len(self.options) == 1:
+            return "'{}{}'".format(self.options[0], suffix)
+        result = "'({})'{{{}}}".format(' '.join(self.options), ','.join(self.options))
+        if suffix:
+            result += "'{}'".format(suffix)
         return result
 
 
 class Subcommand:
     """A subcommand of a command line tool."""
-    def __init__(self, name: str, help_text: str) -> None:
+    def __init__(self, name: str, help_text: Optional[str]) -> None:
         self.name = name
         self.help_text = format_help_text(help_text)
         self.flags = []
@@ -137,6 +138,8 @@ class ParserAnalyzer:
 
     def _analyze_parser(self):
         for action in self.parser._actions:
+            if action.help == argparse.SUPPRESS:
+                continue
             if isinstance(action, argparse._SubParsersAction):
                 self._analyze_subparsers(action)
             elif action.option_strings:
@@ -145,9 +148,13 @@ class ParserAnalyzer:
                 self.tool.arguments.append(self._get_argument(action))
 
     def _analyze_subparser(self, subparser: argparse.ArgumentParser,
-                           help_text: str, name: str):
+                           help_text: Optional[str], name: str):
+        if help_text == argparse.SUPPRESS:
+            return
         subcommand = Subcommand(name, help_text)
         for action in subparser._actions:
+            if action.help == argparse.SUPPRESS:
+                continue
             if isinstance(action, argparse._SubParsersAction):
                 # Nested subparsers are not supported
                 pass
