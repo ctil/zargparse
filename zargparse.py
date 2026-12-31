@@ -180,10 +180,13 @@ class ParserAnalyzer:
         return Flag(options, help_text, has_argument, choices)
 
     def _analyze_subparsers(self, action: argparse._SubParsersAction) -> None:
-        for index, name in enumerate(action.choices.keys()):
-            # The help text for a subcommand is stored in _choices_action
-            help_text = action._choices_actions[index].help
-            self._analyze_subparser(action.choices[name], help_text, name)
+        # Only commands with help have a pseudo-action. Aliases share a parser.
+        help_by_parser = {
+            action.choices[choice.dest]: choice.help
+            for choice in action._choices_actions
+        }
+        for name, parser in action.choices.items():
+            self._analyze_subparser(parser, help_by_parser.get(parser, ''), name)
 
 
 def fake_parse_args(parser: argparse.ArgumentParser, _args=None,
